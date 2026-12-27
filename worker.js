@@ -16,11 +16,10 @@ const LANDING_HTML = `<!DOCTYPE html>
 <body>
   <span class="badge">v2.1 • DanyaM 3D Engine (Three.js + Particles + WASD)</span>
   <h1>JS Libary - DanyaM 3D-Библиотека</h1>
-  <p>3D-библиотека на базе Three.js: простые методы для игр и сцен + полный доступ ко всему API <code>window.THREE</code>.</p>
+  <p>DanyaM 3D-библиотека: простые методы для игр и сцен + полный доступ ко всему API <code>window.THREE</code>.</p>
 
   <h2>1. Подключение</h2>
-  <pre><code>&lt;script src="https://workers.dev"&gt;&lt;/script&gt;</code></pre>
-
+  <pre><code>&lt;script src="https://libaryjs.danyam.workers.dev/libary/3d/js/"&gt;&lt;/script&gt;</code></pre>
   <h2>2. Пример игры (WASD + Частицы + 3D-текст)</h2>
   <pre><code>&lt;script&gt;
   window.addEventListener('Simple3DReady', async () =&gt; {
