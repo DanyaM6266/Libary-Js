@@ -6,7 +6,7 @@ const LANDING_HTML = `<!DOCTYPE html>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>JS Libary - DanyaM 3D-Библиотека</title>
   <style>
-    body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; max-width: 800px; margin: 40px auto; padding: 20px; line-height: 1.6; }
+    body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; max-width: 820px; margin: 40px auto; padding: 20px; line-height: 1.6; }
     h1, h2 { color: #38bdf8; }
     pre { background: #1e293b; padding: 16px; border-radius: 8px; overflow-x: auto; border: 1px solid #334155; }
     code { color: #a5f3fc; font-family: monospace; }
@@ -14,30 +14,29 @@ const LANDING_HTML = `<!DOCTYPE html>
   </style>
 </head>
 <body>
-  <span class="badge">v2.0 • DanyaM 3D Engine (Three.js)</span>
+  <span class="badge">v2.1 • DanyaM 3D Engine (Three.js + Particles + WASD)</span>
   <h1>JS Libary - DanyaM 3D-Библиотека</h1>
-  <p>Полнофункциональная 3D-библиотека на базе Three.js: простые методы в 1 строку + полный доступ ко всему API <code>window.THREE</code>.</p>
+  <p>3D-библиотека на базе Three.js: простые методы для игр и сцен + полный доступ ко всему API <code>window.THREE</code>.</p>
 
   <h2>1. Подключение</h2>
   <pre><code>&lt;script src="https://workers.dev"&gt;&lt;/script&gt;</code></pre>
 
-  <h2>2. Быстрый старт</h2>
+  <h2>2. Пример игры (WASD + Частицы + 3D-текст)</h2>
   <pre><code>&lt;script&gt;
   window.addEventListener('Simple3DReady', async () =&gt; {
     const app = new Simple3D();
     app.setSky(0x0f172a, true);
-    app.addFloor({ size: 30, color: 0x1e293b });
+    app.addFloor({ size: 40, color: 0x1e293b });
 
-    const cube = app.addBox({ color: 0x38bdf8, position: [0, 1, 0] });
-    app.onClick(cube, () =&gt; {
-      cube.material.color.setHex(Math.random() * 0xffffff);
-    });
+    // Игрок с управлением WASD / Стрелки + Пробел
+    const player = app.addBox({ color: 0x38bdf8, position: [0, 0.5, 0] });
+    app.enableKeyboard(player, { speed: 6, jumpForce: 7 });
 
-    await app.addText('DANYAM 3D', { position: [-2.4, 2.5, 0], color: 0xf43f5e });
+    // Падающий снег / частицы
+    app.addParticles({ count: 1500, color: 0xffffff, speedY: -1.5, area: 30 });
 
-    app.onUpdate((delta) =&gt; {
-      cube.rotation.y += delta;
-    });
+    // 3D Текст
+    await app.addText('DANYAM 3D', { position: [-2.4, 2.5, -3], color: 0xf43f5e });
   });
 &lt;/script&gt;</code></pre>
 </body>
@@ -68,6 +67,9 @@ const LIBRARY_JS = `
       this.updatables = [];
       this.clickables = new Map();
       this.physicsBodies = [];
+      this.particleSystems = [];
+      this.keyboardControllers = [];
+      this.keys = {};
       this.THREE = THREE;
 
       this.gltfLoader = new GLTFLoader();
@@ -90,7 +92,7 @@ const LIBRARY_JS = `
       const width = this.container.clientWidth || window.innerWidth;
       const height = this.container.clientHeight || window.innerHeight;
       this.camera = new THREE.PerspectiveCamera(60, width / height, 0.1, 2000);
-      this.camera.position.set(0, 4, 8);
+      this.camera.position.set(0, 5, 10);
       this.camera.lookAt(0, 0, 0);
     }
 
@@ -129,6 +131,11 @@ const LIBRARY_JS = `
         this.renderer.setSize(width, height);
       });
 
+      // Отслеживание нажатий клавиш (WASD / Стрелки / Пробел)
+      window.addEventListener('keydown', (e) => { this.keys[e.code] = true; });
+      window.addEventListener('keyup', (e) => { this.keys[e.code] = false; });
+
+      // Клики по 3D-объектам
       this.renderer.domElement.addEventListener('pointerdown', (event) => {
         const rect = this.renderer.domElement.getBoundingClientRect();
         this.mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
@@ -149,11 +156,11 @@ const LIBRARY_JS = `
         }
       });
     }
-// === ЧАСТЬ 3: ФИГУРЫ, МОДЕЛИ И СЕРВЕР CLOUDFLARE ===
+// === ЧАСТЬ 3: ФИГУРЫ, ЧАСТИЦЫ, КЛАВИАТУРА И СЕРВЕР ===
     setSky(color = 0x87ceeb, fog = false) {
       this.scene.background = new THREE.Color(color);
       if (fog) {
-        this.scene.fog = new THREE.FogExp2(color, 0.035);
+        this.scene.fog = new THREE.FogExp2(color, 0.03);
       }
     }
 
@@ -224,6 +231,41 @@ const LIBRARY_JS = `
       return this._createMesh(new THREE.TorusGeometry(r, tube, 16, 48), opts);
     }
 
+    // --- Система частиц (снег, звёзды, искры) ---
+    addParticles({ count = 1000, color = 0xffffff, size = 0.12, area = 25, speedY = 0 } = {}) {
+      const geometry = new THREE.BufferGeometry();
+      const positions = new Float32Array(count * 3);
+
+      for (let i = 0; i < count * 3; i += 3) {
+        positions[i] = (Math.random() - 0.5) * area;
+        positions[i + 1] = Math.random() * (area / 2);
+        positions[i + 2] = (Math.random() - 0.5) * area;
+      }
+
+      geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      const material = new THREE.PointsMaterial({ color, size, transparent: true, opacity: 0.85 });
+      const points = new THREE.Points(geometry, material);
+      this.scene.add(points);
+
+      if (speedY !== 0) {
+        this.particleSystems.push({ points, speedY, area });
+      }
+      return points;
+    }
+
+    // --- Управление объектом с клавиатуры (WASD / Стрелки / Пробел) ---
+    enableKeyboard(mesh, { speed = 5, jumpForce = 6, floorY = 0.5, followCamera = false } = {}) {
+      this.keyboardControllers.push({
+        mesh,
+        speed,
+        jumpForce,
+        floorY,
+        followCamera,
+        velocityY: 0,
+        isGrounded: true
+      });
+    }
+
     async addText(text, { size = 0.6, height = 0.15, color = 0xffffff, position =, fontUrl = 'https://esm.sh' } = {}) {
       return new Promise((resolve, reject) => {
         this.fontLoader.load(fontUrl, (font) => {
@@ -282,6 +324,50 @@ const LIBRARY_JS = `
       requestAnimationFrame(() => this._animate());
       const delta = Math.min(this.clock.getDelta(), 0.1);
 
+      // 1. Обновляем управление с клавиатуры
+      for (const ctrl of this.keyboardControllers) {
+        let moveX = 0;
+        let moveZ = 0;
+        if (this.keys['KeyW'] || this.keys['ArrowUp']) moveZ -= 1;
+        if (this.keys['KeyS'] || this.keys['ArrowDown']) moveZ += 1;
+        if (this.keys['KeyA'] || this.keys['ArrowLeft']) moveX -= 1;
+        if (this.keys['KeyD'] || this.keys['ArrowRight']) moveX += 1;
+
+        ctrl.mesh.position.x += moveX * ctrl.speed * delta;
+        ctrl.mesh.position.z += moveZ * ctrl.speed * delta;
+
+        if (this.keys['Space'] && ctrl.isGrounded) {
+          ctrl.velocityY = ctrl.jumpForce;
+          ctrl.isGrounded = false;
+        }
+
+        ctrl.velocityY += -18 * delta;
+        ctrl.mesh.position.y += ctrl.velocityY * delta;
+
+        if (ctrl.mesh.position.y <= ctrl.floorY) {
+          ctrl.mesh.position.y = ctrl.floorY;
+          ctrl.velocityY = 0;
+          ctrl.isGrounded = true;
+        }
+
+        if (ctrl.followCamera && this.controls) {
+          this.controls.target.copy(ctrl.mesh.position);
+        }
+      }
+
+      // 2. Обновляем движение частиц
+      for (const sys of this.particleSystems) {
+        const pos = sys.points.geometry.attributes.position.array;
+        const maxY = sys.area / 2;
+        for (let i = 1; i < pos.length; i += 3) {
+          pos[i] += sys.speedY * delta;
+          if (pos[i] < 0) pos[i] = maxY;
+          if (pos[i] > maxY) pos[i] = 0;
+        }
+        sys.points.geometry.attributes.position.needsUpdate = true;
+      }
+
+      // 3. Обновляем физику отскоков
       for (const body of this.physicsBodies) {
         body.velocityY += body.gravity * delta;
         body.mesh.position.y += body.velocityY * delta;
